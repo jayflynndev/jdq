@@ -1,0 +1,19 @@
+﻿{
+    "baselineFileCount":  251,
+    "changedPreExistingFiles":  [
+
+                                ],
+    "missingPreExistingFiles":  [
+
+                                ],
+    "baselineGitStatus":  "clean",
+    "finalGitStatus":  "?? qhl_prototype/",
+    "excludedFromHashes":  [
+                               "node_modules",
+                               ".git",
+                               ".next"
+                           ],
+    "browserVerification":  "blocked: browser access host unavailable; native URL policy enforcement unsupported",
+    "sqlExecuted":  false,
+    "automatedSuitesPassed":  4
+}

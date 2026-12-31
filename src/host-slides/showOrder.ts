@@ -265,15 +265,36 @@ export function resolveHostShowOrder(deck: HostDeck): HostShowOrder {
   const defaultOrder = getDefaultShowOrder(deck.quizType, deck.rounds.length);
   if (!deck.showOrder) return defaultOrder;
 
-  const savedBlocksById = new Map(
-    deck.showOrder.map((block) => [block.id, block]),
-  );
-  const defaultBlockIds = new Set(defaultOrder.map((block) => block.id));
+  const resolved = [...deck.showOrder];
+  const savedIds = new Set(resolved.map((block) => block.id));
+  // Backfill blocks added after a deck was saved without resetting its order.
+  defaultOrder.forEach((block, index) => {
+    if (savedIds.has(block.id)) return;
+    const nextBlock = defaultOrder.slice(index + 1).find((candidate) =>
+      savedIds.has(candidate.id),
+    );
+    const insertAt = nextBlock
+      ? resolved.findIndex((candidate) => candidate.id === nextBlock.id)
+      : resolved.length;
+    resolved.splice(insertAt, 0, block);
+    savedIds.add(block.id);
+  });
+  return resolved;
+}
 
-  return [
-    ...defaultOrder.map((block) => savedBlocksById.get(block.id) ?? block),
-    ...deck.showOrder.filter((block) => !defaultBlockIds.has(block.id)),
-  ];
+export function moveHostShowBlock(
+  order: HostShowOrder,
+  blockId: string,
+  toIndex: number,
+): HostShowOrder {
+  const fromIndex = order.findIndex((block) => block.id === blockId);
+  if (fromIndex < 0 || !Number.isInteger(toIndex) || toIndex < 0 || toIndex >= order.length) {
+    return order;
+  }
+  const result = [...order];
+  const [block] = result.splice(fromIndex, 1);
+  result.splice(toIndex, 0, block);
+  return result;
 }
 
 export function buildHostSlidesFromShowOrder(

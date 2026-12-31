@@ -59,6 +59,7 @@ import {
 import { resolveHostShowScreens } from "@/src/host-slides/showScreens";
 import {
   getDefaultShowOrder,
+  moveHostShowBlock,
   resolveHostShowOrder,
 } from "@/src/host-slides/showOrder";
 
@@ -507,6 +508,8 @@ export function DeckEditor({ deckId }: DeckEditorProps) {
   const [statusChanging, setStatusChanging] = useState(false);
   const [reviewRunning, setReviewRunning] = useState(false);
   const [activeTab, setActiveTab] = useState<EditorTab>("overview");
+  const [draggedShowBlockId, setDraggedShowBlockId] = useState<string | null>(null);
+  const [showOrderDropTarget, setShowOrderDropTarget] = useState<string | null>(null);
   const [pendingImages, setPendingImages] = useState<Map<string, File>>(
     () => new Map(),
   );
@@ -666,6 +669,14 @@ export function DeckEditor({ deckId }: DeckEditorProps) {
         },
       },
     } as Partial<HostShowBlock>);
+  }
+
+  function moveShowOrderBlock(blockId: string, toIndex: number) {
+    setDeck((current) => current ? {
+      ...current,
+      showOrder: moveHostShowBlock(resolveHostShowOrder(current), blockId, toIndex),
+    } : current);
+    setSavedMessage(null);
   }
 
   function resetShowOrder() {
@@ -1453,8 +1464,9 @@ export function DeckEditor({ deckId }: DeckEditorProps) {
             <div className="qhl-kicker">Show Builder</div>
             <h2 className="mt-1 text-xl font-bold text-white">Show Order</h2>
             <p className="mt-1 text-sm text-violet-100/70">
-              The presenter runs these blocks in order. Reordering can come
-              later; V1 supports enable/disable and default reset.
+              The presenter runs enabled blocks in this order. Drag the handle to
+              reorder blocks, use the move buttons, or choose a position. Disable blocks for a shorter quiz, then
+              save your changes.
             </p>
           </div>
           <BrandButton variant="outline" onClick={resetShowOrder}>
@@ -1462,18 +1474,91 @@ export function DeckEditor({ deckId }: DeckEditorProps) {
           </BrandButton>
         </div>
 
-        <ol className="grid gap-2 md:grid-cols-2">
+        <ol className="grid gap-2">
           {showOrder.map((block, index) => (
             <li
-              key={`${block.id}-${index}`}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200/15 bg-white/5 px-4 py-3"
+              key={block.id}
+              onDragOver={(event) => {
+                if (!draggedShowBlockId || draggedShowBlockId === block.id) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setShowOrderDropTarget(block.id);
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setShowOrderDropTarget((current) => current === block.id ? null : current);
+                }
+              }}
+              onDrop={(event) => {
+                if (!draggedShowBlockId) return;
+                event.preventDefault();
+                if (draggedShowBlockId !== block.id) {
+                  moveShowOrderBlock(draggedShowBlockId, index);
+                }
+                setDraggedShowBlockId(null);
+                setShowOrderDropTarget(null);
+              }}
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+                showOrderDropTarget === block.id
+                  ? "border-yellow-300 bg-violet-500/25 ring-2 ring-yellow-300/50"
+                  : "border-violet-200/15 bg-white/5"
+              } ${draggedShowBlockId === block.id ? "opacity-50" : ""}`}
             >
-              <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  draggable
+                  title={`Drag to move ${block.label}`}
+                  aria-label={`Drag to move ${block.label}`}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", block.id);
+                    setDraggedShowBlockId(block.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedShowBlockId(null);
+                    setShowOrderDropTarget(null);
+                  }}
+                  className="cursor-grab select-none rounded px-2 py-3 text-xl text-violet-200 hover:bg-white/10 active:cursor-grabbing"
+                >
+                  <span aria-hidden="true">⠿</span>
+                </span>
+                <div className="min-w-0">
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-violet-200/70">
                   {String(index + 1).padStart(2, "0")} · {block.type}
                 </p>
                 <p className="mt-1 font-semibold text-white">{block.label}</p>
+                </div>
               </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <BrandButton
+                  variant="outline"
+                  disabled={index === 0}
+                  aria-label={`Move ${block.label} up from position ${index + 1}`}
+                  onClick={() => moveShowOrderBlock(block.id, index - 1)}
+                >
+                  Move up
+                </BrandButton>
+                <BrandButton
+                  variant="outline"
+                  disabled={index === showOrder.length - 1}
+                  aria-label={`Move ${block.label} down from position ${index + 1}`}
+                  onClick={() => moveShowOrderBlock(block.id, index + 1)}
+                >
+                  Move down
+                </BrandButton>
+                <label className="inline-flex items-center gap-2 text-sm text-violet-50">
+                  Position
+                  <select
+                    aria-label={`Position for ${block.label}, currently ${index + 1}`}
+                    value={index}
+                    onChange={(event) => moveShowOrderBlock(block.id, Number(event.target.value))}
+                    className="rounded border border-violet-200/30 bg-slate-900 px-2 py-1 text-white"
+                  >
+                    {showOrder.map((candidate, position) => (
+                      <option key={candidate.id} value={position}>{position + 1}</option>
+                    ))}
+                  </select>
+                </label>
               <label className="inline-flex items-center gap-2 text-sm font-semibold text-violet-50">
                 <input
                   type="checkbox"
@@ -1487,6 +1572,7 @@ export function DeckEditor({ deckId }: DeckEditorProps) {
                 />
                 Enabled
               </label>
+              </div>
             </li>
           ))}
         </ol>
